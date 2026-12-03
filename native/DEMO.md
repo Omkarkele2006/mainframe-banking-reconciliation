@@ -16,7 +16,7 @@ the named step; use the terminal JES code and step details to verify the outcome
 | Missing settlement | `test-data/missing/TRANSACTION.txt` / `native/test-data/one-shared-record.txt` | `2/1/1/0/1/0`, RECONCIL 4, job CC 0004, HOLD and one TXNMISS record. |
 | Missing transaction | `native/test-data/one-shared-record.txt` / `test-data/missing/SETTLEMENT.txt` | `1/2/1/0/0/1`, RECONCIL 4, job CC 0004, HOLD and one SETMISS record. |
 | Settlement duplicate | `test-data/normal/TRANSACTION.txt` / `native/test-data/duplicate-settlement.txt` | TXNSORT 5, SETSORT 6, DUPES 2 rows for the repeated key, DUPCNT RC 8. No VSAM, COBOL or EOD report. |
-| Invalid record or attributes | `native/test-data/invalid-amount.txt` / `native/test-data/one-shared-record.txt`; alternatively allocate a disposable input with a different LRECL | The valid-width record with a nondigit amount reaches INPUTCK and returns 12; wrong attributes are rejected by the menu before submission. No sort or EOD report. |
+| Invalid record or attributes | `native/test-data/invalid-amount.txt` / `native/test-data/one-shared-record.txt` | A nondigit amount reaches INPUTCK and returns 12. No sort or EOD report. Check PS/FB/38 in ISPF before submitting. The menu checks dataset name syntax, and INPUTCK rejects incompatible QSAM files. |
 | EOD count failure | Normal pair above, using the isolated template exercise below | RECONCIL RC 0 with `5/5/5/0/0/0`, EODCOUNT RC 8, EODRPT flushed. Technical validation failure and no SETTLED report. |
 
 All completed reconciliation jobs should catalog the four output datasets,
@@ -31,8 +31,8 @@ For an **authorized** failure test, copy the installed template into
 `<HLQ>.LLV2.TESTCNTL(LLV2JOB)`, a separate FB/80 control library. In the
 `EODCOUNT` step only, change the source of its `MATCHOUT` input DD from
 `:P:.MATCHOUT` to `:P:.MISMOUT`, retaining `DISP=SHR`. Keep the COBOL DD
-and all output targets unchanged. Invoke the menu with TESTCNTL as the
-third argument, use the clean five-row input pair, and create a fresh run.
+and all output targets unchanged. Invoke the menu with TESTCNTL bound to the
+LLTMPL DD, use the clean five-row input pair, and create a fresh run.
 This deliberately points the check for five matches at the empty mismatch
 file. Verify the resulting discrepancy in TOOLMSG and the flushed EODRPT
 step in SDSF. Use the normal CNTL library for subsequent runs. No existing
@@ -44,7 +44,7 @@ run data needs to be altered.
    creating the run and explain the 38-byte layout and catalog isolation.
 2. Submit one clean run. In SDSF show the actual JES ID, predecessor gates,
    the VSAM creation/load and all required step codes. In ISPF Browse show
-   SORTINFO, MATCHOUT and EODRPT. Record the observed terminal result.
+   SORTINFO, MATCHOUT and EODRPT. Record the observed terminal result from SDSF.
 3. Submit either the business mismatch case for a verified HOLD or the
    duplicate settlement case to show VSAM being blocked. Explain the other
    outcome using the matrix if time is limited.
@@ -53,7 +53,7 @@ run data needs to be altered.
 |---|---|
 | Dataset creation, PS/PDS and DFSORT | ISPF allocation and editing, source members, TXNSORT/SETSORT, SORTINFO and duplicate fixtures. |
 | COBOL and exception processing | Reused RECONCIL source and load module, VSAM settlement input, six counts and the four outputs. |
-| REXX validation and automation | Interactive LLV2 menu, LLV2BAT field/attribute checks, sorted validation, native submission reservation and manual JES observation. |
+| Native validation and automation | LLVMENU, LLVCHK field and sort checks, LLVEOD count preparation, native submission and manual JES observation. |
 | JCL and EOD | IEFBR14 namespace marker, nested IF gates, independent ICETOOL checks and conditional IEBGENER report creation. |
 
 Record the run prefix, JES ID, terminal code, relevant step codes, TOOLMSG

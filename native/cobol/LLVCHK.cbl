@@ -72,8 +72,8 @@
        working-storage section.
        01  io-status pic xx.
        01  mode-card pic x(80).
-       01  slot binary-long.
-       01  last-slot binary-long.
+       01  slot pic s9(9) comp-5.
+       01  last-slot pic s9(9) comp-5.
        01  row-data.
            05 row-key pic x(10).
            05 row-account pic x(10).
@@ -82,8 +82,8 @@
            05 row-state pic x.
        01  previous-key pic x(10).
        01  char-value pic x.
-       01  matches-found binary-long.
-       01  i binary-long.
+       01  matches-found pic s9(9) comp-5.
+       01  i pic s9(9) comp-5.
        01  count-table.
            05 rows-seen pic 9(7) occurs 5 times.
        01  removed-count pic 9(7).

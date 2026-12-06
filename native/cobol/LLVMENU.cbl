@@ -33,29 +33,30 @@
        01  run-prefix pic x(44).
        01  run-name pic x(44).
        01  dsn pic x(256).
-       01  name-size binary-long.
-       01  qualifier-size binary-long.
+       01  name-size pic s9(9) comp-5.
+       01  qualifier-size pic s9(9) comp-5.
        01  allow-dot pic 9.
        01  char-value pic x.
-       01  matches-found binary-long.
-       01  alphabet pic x(26) value "ABCDEFGHIJKLMNOPQRSTUVWXYZ".
+       01  matches-found pic s9(9) comp-5.
+       01  letters-text pic x(26) value "ABCDEFGHIJKLMNOPQRSTUVWXYZ".
        01  digits-text pic x(10) value "0123456789".
        01  valid-name pic 9.
        01  io-status pic xx.
        01  failed pic 9.
-       01  j binary-long.
-       01  source-col binary-long.
-       01  dest-col binary-long.
-       01  line-size binary-long.
-       01  token-size binary-long.
+       01  j pic s9(9) comp-5.
+       01  source-col pic s9(9) comp-5.
+       01  dest-col pic s9(9) comp-5.
+       01  line-size pic s9(9) comp-5.
+       01  token-size pic s9(9) comp-5.
        01  substitution pic x(44).
-       01  line-count binary-long.
-       01  browse-limit binary-long.
+       01  line-count pic s9(9) comp-5.
+       01  browse-limit pic s9(9) comp-5.
+       01  expanded-line pic x(80).
        01  deck.
            05 deck-line pic x(80) occurs 300 times.
        01  alloc-service pic x(8) value "BPXWDYN".
        01  alloc-request pic x(256).
-       01  alloc-rc binary-long signed.
+       01  alloc-rc pic s9(9) comp-5.
        01  alloc-display pic -(10)9.
        procedure division.
        main.
@@ -200,7 +201,7 @@
                    add 1 to line-count
                    perform expand-line
                    if failed = 0
-                       move run-record to deck-line(line-count)
+                       move expanded-line to deck-line(line-count)
                        read template-file
                    end-if
                end-if
@@ -214,7 +215,7 @@
        expand-line.
            compute line-size = function length(
                function trim(template-record trailing))
-           move spaces to run-record
+           move spaces to expanded-line
            move 1 to source-col dest-col
            perform until source-col > line-size or failed = 1
                if source-col > 71
@@ -238,7 +239,8 @@
                    if dest-col + j > 72
                        move 1 to failed
                    else
-                       move substitution(1:j) to run-record(dest-col:j)
+                       move substitution(1:j)
+                           to expanded-line(dest-col:j)
                        add j to dest-col
                        add token-size to source-col
                    end-if
@@ -311,7 +313,7 @@
            display "After review, submit once from TSO READY:"
            display "SUBMIT '" function trim(run-name) "'"
            display "If submission is uncertain, inspect SDSF first."
-           display "The batch's BATCH dataset guards repeat execution."
+           display "The batch's BATCH dataset guards repeat execution.".
        free-run.
            move low-values to alloc-request
            string "FREE FI(LLRUN) MSG(WTP)"
@@ -340,7 +342,7 @@
                    move 0 to qualifier-size
                else
                    move 0 to matches-found
-                   inspect alphabet tallying matches-found
+                   inspect letters-text tallying matches-found
                        for all char-value
                    if qualifier-size > 0
                        inspect digits-text tallying matches-found

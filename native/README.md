@@ -41,6 +41,11 @@ name and availability are not established by this repository. The source
 uses fixed format and standard AMODE 31 Enterprise COBOL, not LP(64).
 [IBM IGYWCL example](https://www.ibm.com/docs/en/zos-basic-skills?topic=procedures-cobol-compile-link-procedure)
 
+If the compile listing reports `IGYDS1089-S` on `BINARY-LONG` along with
+`IGYDS1159-E`, check that all three source members are current. They use
+`PIC S9(9) COMP-5` for native binary work fields. Refresh LLVMENU, LLVCHK
+and LLVEOD in the SRC library, then resubmit the same LLVBUILD member.
+
 The job uses the existing RECONCIL module read-only. If it is missing,
 compile the unchanged source using the approved procedure and link it to
 the authorized <HLQ>.LOAD(RECONCIL) member. Do not replace a working V1

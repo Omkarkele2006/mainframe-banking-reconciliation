@@ -33,6 +33,45 @@ def valid(records):
 
 
 class NativeContract(unittest.TestCase):
+    def test_menu_name_validation_uses_a_nonreserved_letter_table(self):
+        self.assertNotRegex(MENU, r"(?i)\balphabet\b")
+        self.assertIn(
+            'letters-text pic x(26) value "ABCDEFGHIJKLMNOPQRSTUVWXYZ".', MENU
+        )
+        self.assertRegex(
+            MENU,
+            r"inspect letters-text tallying matches-found\s+for all char-value"
+            r"\s+if qualifier-size > 0\s+inspect digits-text tallying matches-found"
+            r"\s+for all char-value",
+        )
+
+    def test_procedure_paragraphs_follow_a_terminated_sentence(self):
+        for name, source in (("LLVMENU", MENU), ("LLVCHK", CHECK), ("LLVEOD", EOD)):
+            procedure = source.split("       procedure division.", 1)[1]
+            previous = "procedure division."
+            for line in procedure.splitlines():
+                if re.fullmatch(r" {7}[\w-]+\.", line):
+                    with self.subTest(program=name, paragraph=line.strip()):
+                        self.assertTrue(previous.endswith("."), previous)
+                if line.strip() and not line.startswith("      *"):
+                    previous = line.rstrip()
+
+    def test_binary_work_fields_use_enterprise_cobol_declarations(self):
+        for name, source, fields in (
+            ("LLVMENU", MENU, """name-size qualifier-size matches-found j
+                source-col dest-col line-size token-size line-count
+                browse-limit alloc-rc"""),
+            ("LLVCHK", CHECK, "slot last-slot matches-found i"),
+            ("LLVEOD", EOD, "i separators"),
+        ):
+            with self.subTest(program=name):
+                self.assertNotRegex(source, r"(?i)\bbinary-long\b")
+                declarations = re.findall(
+                    r"(?im)^\s*01\s+([\w-]+)\s+pic s9\(9\) comp-5\.$",
+                    source,
+                )
+                self.assertLessEqual(set(fields.split()), set(declarations))
+
     def test_all_sources_fit_fb80_and_generated_jcl_fits_column_71(self):
         for source in (MENU, CHECK, EOD):
             for line in source.splitlines():
@@ -118,6 +157,26 @@ class NativeContract(unittest.TestCase):
         self.assertIn("DSN=:P:.BATCH,DISP=(NEW,CATLG,KEEP)", TEMPLATE)
         self.assertLess(TEMPLATE.index("//CLAIM"), TEMPLATE.index("//INPUTCK"))
 
+    def test_menu_expands_jcl_without_accessing_the_closed_output_record(self):
+        storage, procedure = MENU.split("       procedure division.", 1)
+        storage = storage.split("       working-storage section.", 1)[1]
+        self.assertIn("01  expanded-line pic x(80).", storage)
+
+        create, expansion = procedure.split("       expand-template.", 1)
+        create = create.split("       create-run.", 1)[1]
+        expansion = expansion.split("       view-run.", 1)[0]
+        before_open, after_open = create.split("open output run-file", 1)
+        self.assertIn("perform expand-template", before_open)
+        self.assertNotIn("run-record", before_open + expansion)
+        self.assertIn("move spaces to expanded-line", expansion)
+        self.assertRegex(expansion, r"move substitution\(1:j\)\s+to expanded-line\(dest-col:j\)")
+        self.assertIn("move expanded-line to deck-line(line-count)", expansion)
+        self.assertRegex(
+            after_open,
+            r'\s*if io-status = "00"\s+perform varying j[^\n]*\n'
+            r'\s+until [^\n]+\n\s+write run-record from deck-line\(j\)',
+        )
+
     def test_only_the_menu_exit_choice_ends_the_loop(self):
         self.assertIn('perform until menu-choice = "0"', MENU)
         self.assertIn("accept menu-choice from sysin", MENU)
@@ -153,6 +212,28 @@ class NativeContract(unittest.TestCase):
         self.assertIn('if slot < 5 and rows-seen(slot) = 0', CHECK)
         self.assertIn('rows-seen(5) not = duplicate-rows', CHECK)
         self.assertIn('compute removed-count = rows-seen(1) - rows-seen(3)', CHECK)
+
+    def test_eod_log_record_descriptions_match_vb_payload_bounds(self):
+        log_dd = TEMPLATE.split("//SYSOUT   DD DSN=:P:.COBLOG,", 1)[1]
+        log_dd = log_dd.split("//CEEOPTS", 1)[0]
+        lrecl = int(re.search(r"RECFM=VB,LRECL=(\d+)", log_dd)[1])
+        fd = EOD.split("fd  cobol-log", 1)[1].split("fd  count-control", 1)[0]
+        self.assertIn("recording mode is V", fd)
+        declared = re.search(
+            r"record is varying in size from (\d+) to (\d+) characters\s+"
+            r"depending on log-length\.", fd
+        )
+        bounds = tuple(map(int, declared.groups()))
+        self.assertEqual(bounds, (1, lrecl - 4))  # VB LRECL includes the RDW.
+        # The FD descriptions share storage and must span the declared range.
+        sizes = [int(size or 1) for size in re.findall(
+            r"(?m)^\s*01\s+[\w-]+ pic x(?:\((\d+)\))?\.$", fd
+        )]
+        self.assertEqual((min(sizes), max(sizes)), bounds)
+        self.assertIn(f"01  log-record pic x({bounds[1]}).", fd)
+        self.assertIn("log-length pic 9(4) comp.", EOD)
+        self.assertIn("unstring log-record(1:log-length)", EOD)
+        self.assertIn("inspect log-record(1:log-length)", EOD)
 
     def test_eod_reads_actual_cobol_labels_and_checks_all_six_dds(self):
         cobol = (ROOT / "cobol/RECONCIL.cbl").read_text(encoding="ascii")

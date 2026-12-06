@@ -17,6 +17,7 @@
            record is varying in size from 1 to 133 characters
                depending on log-length.
        01  log-record pic x(133).
+       01  log-short-record pic x.
        fd  count-control
            block contains 0 records
            recording mode is F
@@ -30,13 +31,13 @@
        working-storage section.
        01  io-status pic xx.
        01  io-file pic x(8).
-       01  log-length binary-long.
+       01  log-length pic 9(4) comp.
        01  run-card pic x(80).
        01  run-id pic x(8).
-       01  i binary-long.
+       01  i pic s9(9) comp-5.
        01  field-label pic x(133).
        01  field-value pic x(133).
-       01  separators binary-long.
+       01  separators pic s9(9) comp-5.
        01  paired-count pic 9(8).
        01  business-code pic 9.
        01  decision pic x(7).

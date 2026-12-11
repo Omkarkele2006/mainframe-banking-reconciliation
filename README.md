@@ -1,4 +1,4 @@
-# Ledgerline V3
+# Ledgerline V4
 
 **Mainframe-Based Banking Transaction Reconciliation and EOD Settlement Validation System**
 
@@ -25,92 +25,42 @@
 | **Krushna Kodgirwar** | Input validation and preprocessing, and VSAM KSDS setup and loading for settlement records (A3 and VSAM extension). | [COBOL validation in V3](native/cobol/LLVCHK.cbl) and [IDCAMS steps in the batch template](native/jcl/LLV2JOB.jcl) |
 
 The original work distribution included REXX validation and planned Db2
-integration. V3 performs validation in COBOL and runs without Db2.
+integration. V4 performs validation in COBOL and runs without Db2.
 
 ## Overview
 
 Ledgerline reconciles 38-byte transaction and settlement records on IBM
-z/OS. Operators open the COBOL menu in CryptoTerm, generate a run-specific
-JCL deck, submit it through TSO, and review the results in SDSF and ISPF.
-V3 runs with Enterprise COBOL, JCL and IBM z/OS utilities. It requires no
-REXX, web application, or database.
+z/OS. V4 uses fixed datasets under `Z73968.LLV4` and two submitted JCL
+members. COMJCL builds all four Enterprise COBOL modules, and RUNJCL
+validates, sorts, reconciles and verifies the record counts before
+publishing EODRPT. The interactive COBOL console runs separately under TSO.
 
-## Run on IBM Z Xplore
+## Verified IBM Z Xplore results
 
-1. Verify that `Z73968.LLV2.SRC` contains `LLVMENU`, `LLVCHK` and `LLVEOD`,
-   and `Z73968.LLV2.CNTL` contains `LLVBUILD` and `LLV2JOB`. The batch also
-   uses the existing `Z73968.LOAD(RECONCIL)` load module.
-2. If updating only the menu, run this from PowerShell at the repository
-   root using the configured Zowe profile. Zowe is a deployment option.
+- **COMJCL JOB06992** returned overall RC0000 with RC 00 for each COBOL
+  compile and binder step.
+- **RUNJCL JOB06956** returned overall RC0000 in approximately 20 seconds.
+  EOD recorded 10,000 transactions, 10,000 settlements, 10,000 matches,
+  zero mismatches, zero transaction-only, zero settlement-only, and SETTLED.
+- **Console** launched with a single TSO CALL. Input browsing, pagination,
+  dataset inventory, the reconciliation submenu and EOD report display
+  were verified.
 
-   ```powershell
-   zowe zos-files upload file-to-data-set "native/cobol/LLVMENU.cbl" "Z73968.LLV2.SRC(LLVMENU)" --zosmf-profile zosmf --rfj
-   ```
+Live coverage is pending for the console's VSAM browse and keyed retrieval,
+the negative 10K run, and cleanup against existing V4 outputs.
 
-3. At TSO READY, run `SUBMIT 'Z73968.LLV2.CNTL(LLVBUILD)'` and check
-   the individual compile and link results in SDSF. Prepare two distinct,
-   nonempty PS/FB/38 input datasets. The clean fixture pair is in
-   [test-data/normal](test-data/normal/).
-4. At TSO READY, run the following. Reuse any `SYSIN` or `SYSOUT` DD
-   already allocated to the terminal. From an ISPF command field, prefix
-   each command with `TSO `.
+## Faculty demonstration
 
-   ```text
-   ALLOC FI(SYSIN) DA(*)
-   ALLOC FI(SYSOUT) DA(*)
-   ALLOC FI(LLTMPL) DA('Z73968.LLV2.CNTL(LLV2JOB)') SHR
-   CALL 'Z73968.LLV2.LOAD(LLVMENU)'
-   ```
+1. In ISPF 3.4, edit `Z73968.LLV4.CNTL(COMJCL)`, enter `SUB`, and
+   verify RC0000 in SDSF.
+2. Edit `Z73968.LLV4.CNTL(RUNJCL)`, enter `SUB`, and verify RC0000
+   in SDSF.
+3. In ISPF option 6, enter `CALL 'Z73968.LLV4.LOAD(LLVMENU)'`. Demonstrate
+   options 1 through 7 and exit with option 0. The verified launch requires
+   no manual DD allocations, run ID, or dataset name inputs.
 
-5. Enter `Z73968` and the approved job class (`7` in the supplied build).
-   Choose **1**, enter an unused ID such as `L9000001`, enter both input
-   dataset names without quotes, then type `CREATE`. Choose **2** to
-   review the run and **0** to exit. Browse the full generated deck in
-   ISPF 3.4 before submitting it.
-6. Submit the generated dataset once, using the actual run ID:
-   `SUBMIT 'Z73968.LLV2.L9000001.RUNJCL'`. **`LLV2JOB` is a template.**
-   Submitting that member directly sends unresolved placeholders to JES
-   and fails JCL conversion. If submission is uncertain, check SDSF before
-   retrying.
-
-## Results and verification
-
-The batch validates both inputs, sorts them and removes duplicate
-transaction IDs. Duplicate settlement keys stop the run before VSAM
-creation. IDCAMS defines and loads the run-specific settlement KSDS.
-`RECONCIL` pairs records by ID and compares account and amount. `LLVEOD`
-checks the six reconciliation counts, ICETOOL verifies them against the
-datasets, and IEBGENER copies the validated report to `EODRPT`.
-
-| Case | Expected result |
-|---|---|
-| Clean five-record pair | Five matches, `CC 0000`, `EODRPT` says `SETTLED`. |
-| Business discrepancies | `RECONCIL` and `EODPREP` return 4. If count checks pass and the report is written, `EODRPT` says `HOLD`. |
-| Duplicate settlement keys | `DUPCNT` returns 8. VSAM and reconciliation do not run. |
-
-Use SDSF to check the JES job ID and step return codes. In ISPF 3.4, browse
-`SORTINFO`, the reconciliation outputs and `EODRPT` under
-`Z73968.LLV2.<RUNID>`. `SETTLED` is a record-level decision. No funds move.
-
-The latest menu fix expands the template in an 80-byte working-storage
-buffer and writes to `RUNJCL` only after the output file opens successfully.
-The native tests cover this sequence and fixed-format source constraints.
-Confirm the updated menu with an IBM compile/link and a fresh `CREATE`
-run on z/OS.
-
-```powershell
-python -B -m unittest discover -s native/tests -v
-git diff --check
-```
-
-## Documentation
-
-- [Install and run](native/README.md) covers compilation, dataset allocation,
-  terminal invocation, submission and SDSF verification.
-- [Demonstration cases](native/DEMO.md) give fixtures, expected step codes,
-  counts and outcomes.
-- [Word user guide](LEDGERLINE_USER_GUIDE.docx) covers the complete operator workflow.
-
-The V3 deployment retains the `LLV2` library names and V2 menu banner.
-The earlier web implementation remains available at `v1.0.0`, and the
-native V2 baseline remains on `v2-native-mainframe`.
+See the [V4 deployment guide](v4/README.md) for allocation and upload
+commands, the dataset inventory, and the expected negative result.
+The previous native workflow is documented in the [V3 runbook](native/README.md)
+and preserved at `v3-final-working`. The earlier web implementation is
+available at `v1.0.0`.
